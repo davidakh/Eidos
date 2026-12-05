@@ -115,6 +115,24 @@ def check_loss():
     assert np.isclose(fidelity(psi, psi), 1) and np.isclose(fidelity(psi, np.exp(1.3j) * psi), 1)
     ok("fidelity: 1 for the same state, and ignores a global phase")
 
+def check_train():
+    import tempfile
+    from qst.train import RunConfig, run
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = RunConfig(state="w_phase", n=4, shots=2000, model="tftiny", steps=600,
+                        eval_every=150, precision="fp16", out_root=tmp)
+        r = run(cfg, log=lambda m: print("        " + m))
+        assert os.path.exists(os.path.join(cfg.out_dir, "result.json")), "no result.json written"
+        assert not os.path.exists(os.path.join(cfg.out_dir, "ckpt.pkl")), "checkpoint should be removed at the end"
+        assert len(r["history"]) == 4, f"expected 4 evaluations, got {len(r['history'])}"
+        assert r["skipped_steps"] < 10, f"{r['skipped_steps']} steps overflowed in float16"
+        ok("a short run trains, evaluates 4 times, and saves its result")
+        assert r["fidelity"] > 0.95, f"fidelity only {r['fidelity']:.3f}; expected > 0.95"
+        ok(f"it learned hidden phases in mixed precision: fidelity {r['fidelity']:.4f}")
+        r2 = run(cfg, log=print)
+        assert r2["fidelity"] == r["fidelity"]
+        ok("running it again reuses the saved result instead of retraining")
+
 def ok(msg): # wraps a message
     print(f"  PASS  {msg}") # prints the message with 'Pass' infront
 
