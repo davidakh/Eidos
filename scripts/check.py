@@ -82,6 +82,39 @@ def check_models():
     assert err < 1e-2, f"float16 and float32 disagree by {err:.4f}"
     ok(f"mixed precision: float16 matches float32 to within {err:.5f}")
 
+def check_loss():
+    import mlx.core as mx
+    from qst.loss import RotatedNLL, fidelity
+    from qst.measurements import basis_settings, rotate
+    from qst.states import make_state
+
+    class Exact:
+        """A fake 'model' that knows the true state exactly."""
+        def __init__(self, psi, n):
+            self.psi, self.n = psi, n
+
+        def log_psi(self, c):
+            c = np.array(c)
+            idx = (c * (2 ** np.arange(self.n - 1, -1, -1))).sum(-1)
+            a = self.psi[idx]
+            return (mx.array(np.log(np.maximum(np.abs(a), 1e-300)).astype(np.float32)),
+                    mx.array(np.angle(a).astype(np.float32)))
+
+    n = 4
+    outs = mx.array((np.arange(2**n)[:, None] >> np.arange(n - 1, -1, -1)) & 1)
+    for name in ("ghz", "w_phase", "tfim"):
+        psi, _ = make_state(name, n)
+        model, loss = Exact(psi, n), RotatedNLL(n)
+        for setting in basis_settings(n, "random", n_random=15):
+            true_p = np.abs(rotate(psi, setting)) ** 2
+            b = mx.array(np.repeat(setting[None], 2**n, 0).astype(np.int32))
+            model_p = np.exp(-np.array(loss(model, b, outs), dtype=np.float64))
+            assert np.allclose(model_p, true_p, atol=1e-5), f"{name}: wrong probabilities in basis {setting}"
+        ok(f"{name}: the loss gives the exact measurement odds in 16 bases")
+    psi, _ = make_state("w_phase", 4)
+    assert np.isclose(fidelity(psi, psi), 1) and np.isclose(fidelity(psi, np.exp(1.3j) * psi), 1)
+    ok("fidelity: 1 for the same state, and ignores a global phase")
+
 def ok(msg): # wraps a message
     print(f"  PASS  {msg}") # prints the message with 'Pass' infront
 
