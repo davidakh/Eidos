@@ -149,3 +149,54 @@ class RBM(nn.Module):
         logmod = 0.5 * (self.amp(s) - log_z)
         phase = mx.zeros_like(logmod) if self.positive else 0.5 * self.ph(s)
         return logmod, phase
+
+# Model Sizes
+
+MODEL_SIZES = {
+    "tf1m":  (128, 4, 4, 1e-3, 3000),
+    "tf5m":  (256, 6, 8, 5e-4, 3000),
+    "tf25m": (512, 8, 8, 3e-4, 3000),
+    "tftiny": (32, 2, 2, 3e-3, 1000),
+}
+
+RNN_SIZES = {
+    "rnn1m": (256, 2, 1e-3, 3000),
+    "rnntiny": (32, 1, 3e-3, 1000)
+}
+
+RBM_SIZES = {
+    "rbm1": (1, 3e-2, 20000),
+    "rbm4": (4, 3e-2, 20000)
+}
+
+def default_steps(name: str) -> int:
+    return (MODEL_SIZES.get(name) or RNN_SIZES.get(name) or RBM_SIZES[name])[-1]
+
+
+def build_model(name: str, n_qubits: int, positive: bool):
+    if name in MODEL_SIZES:
+        d, l, h, lr, _ = MODEL_SIZES[name]
+        return QuantumTransformer(n_qubits, d, l, h, positive=positive), lr
+    if name in RNN_SIZES:
+        hidden, layers, lr, _ = RNN_SIZES[name]
+        return QuantumRNN(n_qubits, hidden, layers, positive=positive), lr
+    if name in RBM_SIZES:
+        alpha, lr, _ = RBM_SIZES[name]
+        return RBM(n_qubits, alpha=alpha, positive=positive), lr
+    raise ValueError(f"unknown model {name}")
+
+
+def count_params(model: nn.Module) -> int:
+    return sum(p.size for _, p in nn.utils.tree_flatten(model.parameters()))
+
+def full_wavefunction(model, n: int, chunk: int = 4096) -> np.ndarray:
+    """Evaluate psi on all 2^N strings, in float32. Returns a complex128 numpy vector."""
+    saved, model.compute_dtype = model.compute_dtype, mx.float32
+    configs = all_configs(n)
+    out = []
+    for i in range(0, configs.shape[0], chunk):
+        lm, ph = model.log_psi(configs[i:i + chunk])
+        mx.eval(lm, ph)
+        out.append(np.exp(np.array(lm, dtype=np.float64)) * np.exp(1j * np.array(ph, dtype=np.float64)))
+    model.compute_dtype = saved
+    return np.concatenate(out)
