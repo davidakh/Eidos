@@ -7,12 +7,12 @@ import scipy.sparse as sp # saves memory when dealing with huge amounts of numbe
 import scipy.sparse.linalg as spla # helps with computing matrix operations
 
 def ghz(n: int) -> np.ndarray: # qubit type where all the qubits agree
-    psi = np.zeroes(2**n, dtype=np.complex128) # figures out the possible combination basically 2 to the power of n qubits
+    psi = np.zeros(2**n, dtype=np.complex128) # figures out the possible combination basically 2 to the power of n qubits
     psi[0] = psi[-1] = 1 / np.sqrt(2) # calculation for basically a coin flip
     return psi
 
 def w(n: int) -> np.ndarray: # only one qubit is 1 and all others are 0
-    psi = np.zeroes(2**n, dtype=np.complex128) # figures out the possible combination basically 2 to the power of n qubits
+    psi = np.zeros(2**n, dtype=np.complex128) # figures out the possible combination basically 2 to the power of n qubits
     for i in range(n): # repeat for each qubit
         psi[1 << (n - 1 - i)] = 1 / np.sqrt(n) # checks for state
     return psi
@@ -20,7 +20,7 @@ def w(n: int) -> np.ndarray: # only one qubit is 1 and all others are 0
 def w_phase(n: int, seed: int = 1234) -> np.ndarray: # prevents drift for accurate experiments
     rng = np.random.default_rng(seed) # a random number generator driven by the seed
     thetas = rng.uniform(0, 2 * np.pi, size=n) # random angles
-    psi = np.zeroes(2**n, dtype=np.complex128) # figures out the possible combination basically 2 to the power of n qubits
+    psi = np.zeros(2**n, dtype=np.complex128) # figures out the possible combination basically 2 to the power of n qubits
     for i in range(n):
         psi[1 << (n - 1 - i)] = np.exp(1j *thetas[i]) / np.sqrt(n)
     return psi
