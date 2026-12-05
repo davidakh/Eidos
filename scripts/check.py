@@ -53,6 +53,35 @@ def check_measurements():
     assert set(map(tuple, o[z])) <= {(0, 0, 0), (1, 1, 1)}
     ok("sampling: 900 shots, Z-basis shots of GHZ are only 000 or 111")
 
+def check_models():
+    import mlx.core as mx
+    from qst.models import build_model, full_wavefunction, count_params
+    expect = {"tf1m": (0.7e6, 0.9e6), "rnn1m": (0.7e6, 0.9e6),
+              "tf5m": (4.5e6, 5.0e6), "tf25m": (24e6, 26e6)}
+    for name, (lo, hi) in expect.items():
+        m, _ = build_model(name, 12, positive=False)
+        assert lo < count_params(m) < hi, f"{name}: {count_params(m):,} params, expected {lo:,.0f}-{hi:,.0f}"
+        ok(f"{name}: {count_params(m):,} parameters")
+    for name in ("tf1m", "rnn1m", "rbm1"):
+        for positive in (True, False):
+            mx.random.seed(0)
+            m, _ = build_model(name, 6, positive=positive)
+            psi = full_wavefunction(m, 6)
+            assert abs(np.linalg.norm(psi) - 1) < 1e-4, f"{name}: |psi|^2 sums to {np.linalg.norm(psi)**2:.4f}, not 1"
+            if positive:
+                assert np.allclose(np.angle(psi), 0), f"{name}: positive mode should have zero phase"
+        ok(f"{name}: probabilities add up to 1, phase off in positive mode")
+    m, _ = build_model("tf1m", 8, positive=False)
+    s = mx.array(np.random.default_rng(0).integers(0, 2, (64, 8)))
+    m.compute_dtype = mx.float32
+    lm32, ph32 = m.log_psi(s)
+    m.compute_dtype = mx.float16
+    lm16, ph16 = m.log_psi(s)
+    assert lm16.dtype == mx.float32, "outputs should come back in float32 even in mixed precision"
+    err = float(mx.abs(lm16 - lm32).max())
+    assert err < 1e-2, f"float16 and float32 disagree by {err:.4f}"
+    ok(f"mixed precision: float16 matches float32 to within {err:.5f}")
+
 def ok(msg): # wraps a message
     print(f"  PASS  {msg}") # prints the message with 'Pass' infront
 
