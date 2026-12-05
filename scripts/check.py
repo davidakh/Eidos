@@ -7,6 +7,29 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..")) # helps python
 
 import numpy as np # helps python with math
 
+def check_states():
+    from qst.states import make_state, STATES
+    for name in STATES:
+        for n in (3, 6):
+            psi, positive = make_state(name, n)
+            assert psi.shape == (2**n,), f"{name}: expected {2**n} amplitudes, got {psi.shape}"
+            assert abs(np.linalg.norm(psi) - 1) < 1e-9, f"{name}: probabilities don't add up to 1"
+            if positive:
+                assert np.all(psi.real >= -1e-12) and np.allclose(psi.imag, 0), f"{name}: should be positive"
+        ok(f"{name}: right length, normalized")
+    psi, _ = make_state("ghz", 3)
+    assert np.isclose(abs(psi[0]), 1 / np.sqrt(2)) and np.isclose(abs(psi[7]), 1 / np.sqrt(2))
+    ok("ghz: only 000 and 111")
+    psi, _ = make_state("w", 3)
+    assert np.allclose(np.abs(psi[[1, 2, 4]]), 1 / np.sqrt(3)), "w: 001, 010, 100 should each be 1/sqrt(3)"
+    ok("w: only 001, 010, 100")
+    psi, _ = make_state("tfim", 2)
+    # 2-site chain, J=h=1: known ground state, computed by hand
+    h = -np.kron(np.diag([1, -1]), np.diag([1, -1])) - np.kron([[0, 1], [1, 0]], np.eye(2)) - np.kron(np.eye(2), [[0, 1], [1, 0]])
+    e = np.linalg.eigvalsh(h)[0]
+    assert np.isclose(np.real(np.conj(psi) @ h @ psi), e), "tfim: not the lowest-energy state"
+    ok("tfim: lowest energy on a 2-qubit chain")
+
 def ok(msg): # wraps a message
     print(f"  PASS  {msg}") # prints the message with 'Pass' infront
 
