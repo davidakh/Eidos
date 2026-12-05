@@ -30,6 +30,29 @@ def check_states():
     assert np.isclose(np.real(np.conj(psi) @ h @ psi), e), "tfim: not the lowest-energy state"
     ok("tfim: lowest energy on a 2-qubit chain")
 
+def check_measurements():
+    from qst.measurements import basis_settings, rotate, sample_dataset, X, Y, Z
+    s = basis_settings(5, "local")
+    assert s.shape == (1 + 4 * 4, 5), f"local mode on 5 qubits should give 17 settings, got {s.shape[0]}"
+    assert (s[0] == Z).all() and ((s != Z).sum(1)[1:] == 2).all()
+    ok("17 basis settings for 5 qubits, each rotates 2 neighbours")
+    plus = np.array([1, 1]) / np.sqrt(2)
+    assert np.allclose(np.abs(rotate(plus, np.array([X]))), [1, 0]), "|+> measured in X should always give 0"
+    plus_i = np.array([1, 1j]) / np.sqrt(2)
+    assert np.allclose(np.abs(rotate(plus_i, np.array([Y]))), [1, 0]), "|+i> measured in Y should always give 0"
+    ok("rotations: |+> in X and |+i> in Y always read 0")
+    ghz = np.zeros(8, complex)
+    ghz[[0, 7]] = 1 / np.sqrt(2)
+    p = np.abs(rotate(ghz, np.array([X, X, X]))) ** 2
+    odd = [i for i in range(8) if bin(i).count("1") % 2]
+    assert np.allclose(p[odd], 0), "GHZ in XXX should only give an even number of 1s"
+    ok("GHZ measured in XXX: only even numbers of 1s (interference works)")
+    b, o = sample_dataset(ghz, basis_settings(3, "local"), 900, np.random.default_rng(0))
+    assert b.shape == o.shape == (900, 3)
+    z = (b == Z).all(1)
+    assert set(map(tuple, o[z])) <= {(0, 0, 0), (1, 1, 1)}
+    ok("sampling: 900 shots, Z-basis shots of GHZ are only 000 or 111")
+
 def ok(msg): # wraps a message
     print(f"  PASS  {msg}") # prints the message with 'Pass' infront
 
