@@ -25,11 +25,11 @@ def basis_settings(n: int, mode: str = "local", n_random: int = 64,
         rng = rng or np.random.default_rng(0)
         for _ in range(n_random):
             settings.append(rng.integers(0, 3, size=n).astype(np.int8))
-    else:
+    elif mode != "z":
         raise ValueError(mode)
     return np.stack(settings)
 
-def rotate(psi: np.ndarray, setting: np.ndarray) -> np.ndarray:
+def rotate(psi: np.ndarray, setting: np.ndarray) -> np.ndarray: 
     n = len(setting)
     t = psi.reshape((2,) * n)
     for q, b in enumerate(setting):

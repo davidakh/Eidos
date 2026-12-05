@@ -30,7 +30,7 @@ class RunConfig:
     steps: int = 0
     batch: int = 256
     eval_every: int = 250
-    basis_mode: str = "local"
+    basis_mode: str = "auto"
     precision: str = "fp16"
     device: str = "auto"
     out_root: str = "results"
@@ -67,10 +67,15 @@ def to_mlx(tree):
 
 # Run
 
+def bases_for(cfg: RunConfig, positive: bool) -> str:
+    if cfg.basis_mode != "auto":
+        return cfg.basis_mode
+    return "z" if positive else "local"
+
 def make_data(cfg: RunConfig):
     rng = np.random.default_rng([cfg.seed, cfg.n, cfg.shots, sum(map(ord, cfg.state))])
     psi, positive = make_state(cfg.state, cfg.n)
-    settings = basis_settings(cfg.n, cfg.basis_mode, rng=rng)
+    settings = basis_settings(cfg.n, bases_for(cfg, positive), rng=rng)
     bases, outs = sample_dataset(psi, settings, cfg.shots, rng)
     n_val = max(1, len(bases) // 10)
     return psi, positive, (bases[n_val:], outs[n_val:]), (bases[:n_val], outs[:n_val])
@@ -180,7 +185,7 @@ def run(cfg: RunConfig, log=print) -> dict:
         "params": count_params(model),
         "positive": positive,
         "device": str(mx.default_device()),
-        "n_settings": int(len(basis_settings(cfg.n, cfg.basis_mode))),
+        "n_settings": int(len(basis_settings(cfg.n, bases_for(cfg, positive)))),
         "fidelity": fidelity(psi_true, psi_best),
         "best_step": state["best"]["step"],
         "best_val_nll": state["best_val"],
