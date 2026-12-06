@@ -20,6 +20,8 @@ from .measurements import Z, basis_settings, sample_dataset
 from .models import build_model, count_params, default_steps, full_wavefunction
 from .states import make_state
 
+mx.set_cache_limit(2 * 1024**3)
+
 @dataclass
 class RunConfig:
     state: str = "tfim"
