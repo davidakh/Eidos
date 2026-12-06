@@ -2,3 +2,8 @@
 __pycache__/
 results*/
 .DS_Store
+night2.patch
+results_fair_gpu.log
+results_phase_cpu.log
+results_phase_gpu.log
+backup_night1/
