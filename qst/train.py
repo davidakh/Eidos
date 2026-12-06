@@ -1,10 +1,4 @@
-"""Training loop in MLX.
-
-Weight averaging (EMA): besides the weights being trained, we keep a slowly
-moving average of them, and that average is what gets scored and saved. The
-hidden phases are fragile: plain training learns them and then knocks them
-loose again (one test run went 0.96 -> 0.54). The average smooths that out.
-"""
+"""Training loop in MLX"""
 
 from __future__ import annotations
 
