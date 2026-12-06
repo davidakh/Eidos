@@ -54,11 +54,47 @@ def tfim(n: int, h: float = 1.0, j: float = 1.0) -> np.ndarray:
     vec = vec / np.linalg.norm(vec)
     return vec.astype(np.complex128)
 
+def heisenberg(n: int, j: float = 1.0) -> np.ndarray:
+    """Ground state of the antiferromagnetic Heisenberg chain (open ends).
+
+    H = J sum_i (X_i X_{i+1} + Y_i Y_{i+1} + Z_i Z_{i+1})
+
+    Physically: a row of tiny magnets that each want to point OPPOSITE to their
+    neighbours. Unlike the Ising chain, about half of the amplitudes come out
+    negative (a fixed +/- pattern called the Marshall sign rule). So this is a
+    real-physics test of learning phases: the phase of each string is 0 or pi.
+    """
+    dim = 2**n
+    idx = np.arange(dim)
+    bits = (idx[:, None] >> (n - 1 - np.arange(n))[None, :]) & 1
+    spins = 1 - 2 * bits
+    diag = j * np.sum(spins[:, :-1] * spins[:, 1:], axis=1).astype(np.float64)
+    rows, cols, vals = [idx], [idx], [diag]
+    for i in range(n - 1):  # XX + YY swaps neighbours that differ: amplitude 2J
+        a, b = n - 1 - i, n - 2 - i
+        differ = ((idx >> a) & 1) != ((idx >> b) & 1)
+        src = idx[differ]
+        rows.append(src)
+        cols.append(src ^ ((1 << a) | (1 << b)))
+        vals.append(np.full(len(src), 2.0 * j))
+    ham = sp.csr_matrix(
+        (np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+        shape=(dim, dim),
+    )
+    if dim <= 64:
+        vec = np.linalg.eigh(ham.toarray())[1][:, 0]
+    else:
+        vec = spla.eigsh(ham, k=1, which="SA", tol=1e-12)[1][:, 0]
+    vec = vec * np.sign(vec[np.argmax(np.abs(vec))])  # fix the overall sign
+    vec = vec / np.linalg.norm(vec)
+    return vec.astype(np.complex128)
+
 STATES = {
     "ghz": (ghz, True),
     "w": (w, True),
     "w_phase": (w_phase, False),
     "tfim": (tfim, True),
+    "heisenberg": (heisenberg, False),
 }
 
 

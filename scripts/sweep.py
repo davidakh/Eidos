@@ -1,4 +1,7 @@
-"""Runs the whole experimental grid."""
+"""Runs the whole experimental grid.
+
+    python scripts/sweep.py --preset phase --out-root results_phase   # night 2: phases, 3 seeds
+"""
 
 import argparse
 import itertools
@@ -33,6 +36,13 @@ def plan(preset):
     main = dict(states=STATES, ns=[4, 8, 12, 16], shots=SHOTS, models=["rbm1", "rbm4", "rnn1m", "tf1m"])
     main_law = dict(main, shots=SHOTS_LAW)
     size = dict(states=STATES, ns=[12], shots=SHOTS_LAW, models=["tf5m", "tf25m"], seeds=[0])
+    # Night 2: the two states with phases (hidden twists, and real +/- signs),
+    # every model, 3 seeds, with weight averaging on. Seed 0 first, so a short
+    # night still gives a full picture.
+    phase = dict(states=["w_phase", "heisenberg"], ns=[4, 8, 12, 16], shots=SHOTS_LAW,
+                 models=["rbm1", "rbm4", "rnn1m", "tf1m"])
+    if preset == "phase":
+        return grid(**phase, seeds=[0]) + grid(**phase, seeds=[1]) + grid(**phase, seeds=[2])
     if preset == "smoke":
         return [dict(c, steps=300) for c in grid(STATES, [4], [1_000], ["rbm1", "rnn1m", "tf1m"], [0])]
     if preset == "main":
@@ -108,7 +118,7 @@ def estimate(configs, out_root, device):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--preset", default="smoke", choices=["smoke", "main", "size", "all"])
+    ap.add_argument("--preset", default="smoke", choices=["smoke", "main", "size", "all", "phase"])
     ap.add_argument("--models", default="", help="comma list to keep, e.g. rbm1,rbm4")
     ap.add_argument("--out-root", default="results")
     ap.add_argument("--device", default="auto")

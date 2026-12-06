@@ -1,4 +1,10 @@
-"""Training loop in MLX."""
+"""Training loop in MLX.
+
+Weight averaging (EMA): besides the weights being trained, we keep a slowly
+moving average of them, and that average is what gets scored and saved. The
+hidden phases are fragile: plain training learns them and then knocks them
+loose again (one test run went 0.96 -> 0.54). The average smooths that out.
+"""
 
 from __future__ import annotations
 
@@ -34,6 +40,7 @@ class RunConfig:
     eval_every: int = 250
     basis_mode: str = "auto"
     precision: str = "fp16"
+    ema: float = 0.995      # weight averaging; 0 turns it off
     device: str = "auto"
     out_root: str = "results"
 
@@ -124,7 +131,20 @@ def run(cfg: RunConfig, log=print) -> dict:
         state = ck["state"]
         log(f"[{cfg.run_id}] resuming at step {state['step']}")
 
+    # The running average lives next to the model (same shapes), as MLX arrays.
+    ema = to_mlx(state["ema"]) if state.get("ema") else model.parameters()
+
+    def ema_update():
+        nonlocal ema
+        t = state["step"]
+        d = min(cfg.ema, (1 + t) / (10 + t))  # average over fewer steps early on
+        ema = tree_map(lambda e, p: d * e + (1 - d) * p, ema, model.parameters())
+        mx.eval(ema)
+
     def evaluate(step, train_loss):
+        if cfg.ema > 0:  # score the averaged weights, then put the live ones back
+            live = model.parameters()
+            model.update(ema)
         saved, model.compute_dtype = model.compute_dtype, mx.float32
         val = mx.concatenate([loss_fn(model, va_b[i:i + 1024], va_o[i:i + 1024])
                               for i in range(0, va_b.shape[0], 1024)]).mean().item()
@@ -136,9 +156,12 @@ def run(cfg: RunConfig, log=print) -> dict:
             state["best_val"] = val
             state["best"] = rec
             state["best_model"] = to_numpy(model.parameters())
+        if cfg.ema > 0:
+            model.update(live)
         return rec
 
     def save_ckpt():
+        state["ema"] = to_numpy(ema)
         tmp = ckpt_path + ".tmp"
         with open(tmp, "wb") as f:
             pickle.dump({"model": to_numpy(model.parameters()), "opt": to_numpy(opt.state),
@@ -166,6 +189,8 @@ def run(cfg: RunConfig, log=print) -> dict:
         running.append(loss.item() / scale)
 
         state["step"] = step + 1
+        if cfg.ema > 0:
+            ema_update()
         if mixed:
             state["clean_steps"] += 1
             if state["clean_steps"] % 1000 == 0:
@@ -194,6 +219,7 @@ def run(cfg: RunConfig, log=print) -> dict:
         "final_fidelity": state["history"][-1]["fidelity"],
         "max_fidelity_seen": max(h["fidelity"] for h in state["history"]),
         "skipped_steps": state["skipped_steps"],
+        "ema": cfg.ema,
         "train_seconds": state["train_seconds"],
         "history": state["history"],
     }

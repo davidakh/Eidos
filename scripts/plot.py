@@ -13,15 +13,16 @@ import matplotlib.pyplot as plt
 import numpy as np 
 
 STYLE = {
-    "tf1m":  dict(color="#257de0", ls="-",  marker="o", label="Transformer 1M"),
+    "tf1m":  dict(color="#257de0", ls="-",  marker="o", label="Eidos-1M"),
     "rbm1":  dict(color="#f47230", ls="--", marker="s", label="RBM (2018), α=1"),
     "rbm4":  dict(color="#00b894", ls="--", marker="D", label="RBM (2018), α=4"),
     "rnn1m": dict(color="#6a4ce2", ls=":",  marker="P", label="RNN (2019), 0.8M"),
-    "tf5m":  dict(color="#f2a600", ls="-",  marker="^", label="Transformer 5M"),
-    "tf25m": dict(color="#ee7fac", ls="-",  marker="v", label="Transformer 25M"),
+    "tf5m":  dict(color="#f2a600", ls="-",  marker="^", label="Eidos-5M"),
+    "tf25m": dict(color="#ee7fac", ls="-",  marker="v", label="Eidos-25M"),
 }
 STATE_NAMES = {"tfim": "Ising chain (critical)", "ghz": "GHZ (cat state)",
-               "w": "W state", "w_phase": "W state with hidden phases"}
+               "w": "W state", "w_phase": "W state with hidden phases",
+               "heisenberg": "Heisenberg chain (+/- signs)"}
 INK, INK2, GRID = "#191919", "#666666", "#e7e7e7"
 
 def load(root):
