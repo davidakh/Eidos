@@ -43,6 +43,12 @@ def plan(preset):
                  models=["rbm1", "rbm4", "rnn1m", "tf1m"])
     if preset == "phase":
         return grid(**phase, seeds=[0]) + grid(**phase, seeds=[1]) + grid(**phase, seeds=[2])
+    # Fairness check: the neural nets at 10,000 steps (instead of 3,000) on the
+    # hard cases, to see if their losses were just under-training.
+    fair = dict(states=["w_phase", "heisenberg"], ns=[12, 16], shots=[10_000, 30_000],
+                models=["rnn1m", "tf1m"])
+    if preset == "fair":
+        return [dict(c, steps=10_000) for s in (0, 1, 2) for c in grid(**fair, seeds=[s])]
     if preset == "smoke":
         return [dict(c, steps=300) for c in grid(STATES, [4], [1_000], ["rbm1", "rnn1m", "tf1m"], [0])]
     if preset == "main":
@@ -118,7 +124,7 @@ def estimate(configs, out_root, device):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--preset", default="smoke", choices=["smoke", "main", "size", "all", "phase"])
+    ap.add_argument("--preset", default="smoke", choices=["smoke", "main", "size", "all", "phase", "fair"])
     ap.add_argument("--models", default="", help="comma list to keep, e.g. rbm1,rbm4")
     ap.add_argument("--out-root", default="results")
     ap.add_argument("--device", default="auto")
