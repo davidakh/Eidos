@@ -49,6 +49,10 @@ def plan(preset):
                 models=["rnn1m", "tf1m"])
     if preset == "fair":
         return [dict(c, steps=10_000) for s in (0, 1, 2) for c in grid(**fair, seeds=[s])]
+    # Bigger transformers retrained with tonight's code (EMA on), 3 seeds.
+    size2 = dict(states=["heisenberg", "w_phase"], ns=[12], shots=SHOTS_LAW, models=["tf5m", "tf25m"])
+    if preset == "size2":
+        return grid(**size2, seeds=[0]) + grid(**size2, seeds=[1]) + grid(**size2, seeds=[2])
     if preset == "smoke":
         return [dict(c, steps=300) for c in grid(STATES, [4], [1_000], ["rbm1", "rnn1m", "tf1m"], [0])]
     if preset == "main":
@@ -124,7 +128,7 @@ def estimate(configs, out_root, device):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--preset", default="smoke", choices=["smoke", "main", "size", "all", "phase", "fair"])
+    ap.add_argument("--preset", default="smoke", choices=["smoke", "main", "size", "all", "phase", "fair", "size2"])
     ap.add_argument("--models", default="", help="comma list to keep, e.g. rbm1,rbm4")
     ap.add_argument("--out-root", default="results")
     ap.add_argument("--device", default="auto")

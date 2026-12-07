@@ -14,9 +14,9 @@ import numpy as np
 
 STYLE = {
     "tf1m":  dict(color="#257de0", ls="-",  marker="o", label="Eidos-1M"),
-    "rbm1":  dict(color="#f47230", ls="--", marker="s", label="RBM (2018), α=1"),
-    "rbm4":  dict(color="#00b894", ls="--", marker="D", label="RBM (2018), α=4"),
-    "rnn1m": dict(color="#6a4ce2", ls=":",  marker="P", label="RNN (2019), 0.8M"),
+    "rbm1":  dict(color="#f47230", ls="--", marker="s", label="RBM-A1"),
+    "rbm4":  dict(color="#00b894", ls="--", marker="D", label="RBM-A4"),
+    "rnn1m": dict(color="#6a4ce2", ls=":",  marker="P", label="RNN"),
     "tf5m":  dict(color="#f2a600", ls="-",  marker="^", label="Eidos-5M"),
     "tf25m": dict(color="#ee7fac", ls="-",  marker="v", label="Eidos-25M"),
 }
