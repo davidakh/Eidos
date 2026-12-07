@@ -1,0 +1,119 @@
+\documentclass[aps,pra,twocolumn,superscriptaddress,showpacs,floatfix]{revtex4-2}
+
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+
+\begin{document}
+
+\title{TODO: Title}
+
+\author{David Akhmedbayev}
+\affiliation{TODO: Affiliation}
+
+\date{\today}
+
+\begin{abstract}
+TODO: Write last. About 150 words: problem, what you did, the main result with numbers, why it matters.
+\end{abstract}
+
+\maketitle
+
+%% ---------------------------------------------------------------------------
+\section{Introduction}
+% TODO: Why quantum state tomography gets hard (2^n amplitudes), neural-network
+% states as the fix (RBM 2018 -> RNN 2019 -> transformers), and your 3 contributions.
+
+%% ---------------------------------------------------------------------------
+\section{Methods}
+
+\subsection{Target states}
+% TODO: The five states (Ising critical, GHZ, W, W with hidden phases, Heisenberg) and why each is included.
+
+\subsection{Measurements and data}
+% TODO: How measurement settings are chosen, how shots are sampled, the 90/10 train/validation split, and that every model sees identical data.
+
+\subsection{Models}
+% TODO: Eidos (autoregressive transformer, 1M/5M/25M), RNN, RBM-A1, RBM-A4 (our reimplementations), and how each outputs amplitude and phase.
+
+\subsection{Training and model selection}
+% TODO: Loss, optimizer and learning-rate schedule, step counts, weight averaging (EMA), mixed precision, picking the checkpoint by validation loss only.
+
+\subsection{Evaluation}
+% TODO: Fidelity against the exact state, seeds, and how learning speed is fitted.
+
+%% ---------------------------------------------------------------------------
+\section{Results}
+
+\subsection{Accuracy across states and sizes}
+% TODO: Main comparison (Table I, Figs. 1 and 2).
+
+\begin{table*}
+\caption{Median fidelity over seeds at 10{,}000 measurements. Bold marks the highest value in each row.}
+\label{tab:fidelity}
+\input{tables/fidelity_10k.tex}
+\end{table*}
+
+\begin{figure*}
+\includegraphics[width=\textwidth]{figures/fidelity_vs_measurements.png}
+\caption{Infidelity $1-F$ versus number of measurements at 12 qubits. Lines show the median over seeds; shaded bands span the minimum to maximum.}
+\label{fig:measurements}
+\end{figure*}
+
+\begin{figure*}
+\includegraphics[width=\textwidth]{figures/fidelity_vs_qubits.png}
+\caption{Infidelity $1-F$ versus number of qubits at 10{,}000 measurements. Lines show the median over seeds; shaded bands span the minimum to maximum.}
+\label{fig:qubits}
+\end{figure*}
+
+\subsection{Learning speed}
+% TODO: How fast error falls with more data (Fig. 3).
+
+\begin{figure*}
+\includegraphics[width=\textwidth]{figures/learning_speed.png}
+\caption{Learning speed at 12 qubits: the exponent $s$ in a fit of median infidelity $\propto M^{-s}$ over $M=10^3$--$10^5$ measurements. Values above 1 occur where the fit includes runs with very low fidelity at small $M$.}
+\label{fig:speed}
+\end{figure*}
+
+\subsection{Why the autoregressive models win: probability leakage}
+% TODO: The leakage analysis (Table II).
+
+\begin{table*}
+\caption{Probability placed on forbidden bit strings (``Leak''; strings with true amplitude below $10^{-8}$) and the share of the true probability on which the reconstructed phase is within $\pi/2$ of the true phase (``Phase''), at 12 qubits. ``Allowed'' is the number of strings with nonzero true amplitude, out of 4{,}096. Medians over all measurement counts and seeds.}
+\label{tab:leakage}
+\input{tables/leakage.tex}
+\end{table*}
+
+\subsection{Hidden phases and the limits of the measurements}
+% TODO: W with hidden phases at 12-16 qubits: hit-or-miss runs, validation loss barely separating right from wrong phases.
+
+\subsection{Does a larger Eidos help?}
+% TODO: Eidos-1M vs 5M vs 25M at 12 qubits (figure pending: size2 sweep still training).
+
+\subsection{Training-length control}
+% TODO: 3,000 vs 10,000 steps (Table III).
+
+\begin{table}
+\caption{Fidelity of Eidos-1M and the RNN trained for 3{,}000 versus 10{,}000 steps on identical data (10{,}000 and 30{,}000 measurements, seeds 0--2). ``$F>0.9$'' is the share of runs above fidelity 0.9.}
+\label{tab:fairness}
+\resizebox{\columnwidth}{!}{\input{tables/fairness.tex}}
+\end{table}
+
+%% ---------------------------------------------------------------------------
+\section{Discussion and limitations}
+% TODO: Up to 16 qubits only (exact fidelity), reimplemented baselines, one measurement scheme, three seeds, what would change at larger sizes.
+
+\section{Conclusion}
+% TODO: The main finding in two or three sentences.
+
+\section*{Code and data availability}
+% TODO: GitHub repository, Hugging Face models, Zenodo archive (DOI).
+
+\begin{acknowledgments}
+% TODO: Thank anyone who helped, and acknowledge the use of AI assistance.
+\end{acknowledgments}
+
+\bibliography{references}
+
+\end{document}
