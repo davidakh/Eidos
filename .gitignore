@@ -7,3 +7,7 @@ results_fair_gpu.log
 results_phase_cpu.log
 results_phase_gpu.log
 backup_night1/
+.fanread
+fans_auto_after_fair.sh
+fans_auto.log
+results_size2_gpu.log
