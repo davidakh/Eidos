@@ -3,7 +3,7 @@ import json
 import os
 import shutil
 
-DESIGNS = { 
+DESIGNS = {  # code id -> (repo name, one-line description, original method or None)
     "tf1m": ("Eidos-1M", "Autoregressive transformer (4 layers, d_model 128, ~0.8M parameters).", None),
     "rnn1m": ("RNN", "Recurrent network baseline (2-layer GRU, hidden size 256, ~0.8M parameters).",
               "Carrasquilla et al., Nature Machine Intelligence 1, 155 (2019); "
@@ -20,11 +20,15 @@ STATES = {  # state -> (display name, which night's results hold it)
     "heisenberg": ("Heisenberg chain", "night2"),
     "w_phase": ("W with hidden phases", "night2"),
 }
+SIZE_DESIGNS = {  # larger Eidos models, trained at 12 qubits only (model-size study)
+    "tf5m": ("Eidos-5M", "Autoregressive transformer (6 layers, d_model 256, ~4.7M parameters).", None),
+    "tf25m": ("Eidos-25M", "Autoregressive transformer (8 layers, d_model 512, ~25M parameters).", None),
+}
 QUBITS = [4, 8, 12, 16]
 SHOTS, SEED = 100_000, 0
 
 
-def card(name, code, desc, original, table, github):
+def card(name, code, desc, original, table, github, qubits):
     base = "" if original is None else (
         f"\n> **This is our reimplementation** of the method in {original}, "
         "trained on exactly the same data as Eidos. It is not the original authors' code.\n")
@@ -43,12 +47,12 @@ tags:
 {desc} Trained for **neural quantum state tomography**: rebuilding a hidden
 quantum state from simulated measurement data.
 {base}
-Part of the Eidos study: Eidos-1M, RNN, RBM-A1 and RBM-A4, compared on identical
-data. Code, training details and full results: {github}
+Part of the Eidos study: Eidos-1M, -5M and -25M, RNN, RBM-A1 and RBM-A4, compared
+on identical data. Code, training details and full results: {github}
 
 ## What's in this repo
 
-One trained model per test state and qubit count, each trained on 100,000
+One trained model per test state at {", ".join(map(str, qubits))} qubits, each trained on 100,000
 measurements (seed 0). A model rebuilds **one specific state**: the 12-qubit
 Heisenberg model only describes that state.
 
@@ -88,17 +92,22 @@ def main():
     ap.add_argument("--night1", required=True)
     ap.add_argument("--night2", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--size2", help="results_size2 folder: export only Eidos-5M/25M (12 qubits)")
     ap.add_argument("--github", default="https://github.com/davidakh/Quantum-Tomography")
     args = ap.parse_args()
     roots = {"night1": args.night1, "night2": args.night2}
+    designs, qubits = DESIGNS, QUBITS
+    if args.size2:  # Heisenberg and hidden phases were retrained for 5M/25M with EMA
+        roots["night2"] = args.size2
+        designs, qubits = SIZE_DESIGNS, [12]
 
     missing = []
-    for code, (name, desc, original) in DESIGNS.items():
+    for code, (name, desc, original) in designs.items():
         dest_root = os.path.join(args.out, name)
         os.makedirs(dest_root, exist_ok=True)
         rows = {}
         for state, (label, night) in STATES.items():
-            for n in QUBITS:
+            for n in qubits:
                 run = f"{state}_n{n}_m{SHOTS}_{code}_s{SEED}"
                 src = os.path.join(roots[night], run)
                 res_path = os.path.join(src, "result.json")
@@ -116,14 +125,14 @@ def main():
                 with open(os.path.join(dest, "result.json"), "w") as f:
                     json.dump(r, f, indent=1)
                 rows.setdefault(label, {})[n] = r["fidelity"]
-        head = "| State | " + " | ".join(f"{n} qubits" for n in QUBITS) + " |"
-        sep = "|---" * (len(QUBITS) + 1) + "|"
+        head = "| State | " + " | ".join(f"{n} qubits" for n in qubits) + " |"
+        sep = "|---" * (len(qubits) + 1) + "|"
         body = [f"| {label} | " + " | ".join(
-            f"{rows[label][n]:.4f}" if n in rows.get(label, {}) else "–" for n in QUBITS) + " |"
+            f"{rows[label][n]:.4f}" if n in rows.get(label, {}) else "–" for n in qubits) + " |"
             for label, _ in STATES.values()]
         table = "\n".join([head, sep] + body)
         with open(os.path.join(dest_root, "README.md"), "w") as f:
-            f.write(card(name, code, desc, original, table, args.github))
+            f.write(card(name, code, desc, original, table, args.github, qubits))
         size = sum(os.path.getsize(os.path.join(d, x)) for d, _, fs in os.walk(dest_root) for x in fs)
         print(f"{name:10s} {size / 1e6:7.1f} MB  ->  {dest_root}")
 
