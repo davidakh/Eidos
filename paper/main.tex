@@ -1,119 +1,205 @@
-\documentclass[aps,pra,twocolumn,superscriptaddress,showpacs,floatfix]{revtex4-2}
-
+\documentclass[aps,prresearch,reprint,superscriptaddress,longbibliography]{revtex4-2}
+ 
 \usepackage{graphicx}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
-\usepackage[colorlinks=true,allcolors=blue]{hyperref}
-
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+ 
 \begin{document}
-
-\title{TODO: Title}
-
+ 
+\title{Eidos: A Fair Comparison of Transformers, RNNs and RBMs for Neural Quantum State Tomography}
+ 
 \author{David Akhmedbayev}
-\affiliation{TODO: Affiliation}
-
+\email{david@akhmedbayev.com}
+\affiliation{Independent researcher, Washington, DC, USA}
+ 
 \date{\today}
-
+ 
 \begin{abstract}
-TODO: Write last. About 150 words: problem, what you did, the main result with numbers, why it matters.
+Neural networks can rebuild a quantum state from measurement data, but earlier studies used different states, data and training budgets, which makes them hard to compare. I train Eidos, an autoregressive transformer, at three sizes (1M, 5M and 25M parameters) alongside reimplementations of restricted Boltzmann machine (RBM) and recurrent neural network (RNN) approaches, all on identical simulated measurements: five states (GHZ, W, the critical Ising chain, the Heisenberg chain and a W state with hidden phases) at 4 to 16 qubits, with 1,000 to 100,000 measurements, over 1,140 training runs. On states without phases, Eidos and the RNN tie, and both make about ten times fewer errors than the RBMs. On the Heisenberg chain, Eidos is the most accurate model from 8 to 16 qubits when measurements are limited. The RBMs fall behind because they place 10 to 40 times more probability on impossible outcomes. On the hidden-phase state, the RNN mostly fails, while Eidos usually succeeds but sometimes settles on wrong phases that the data cannot rule out; larger Eidos models fail less often. Giving the autoregressive models more training changes none of these results. All code, models and data are public.
 \end{abstract}
-
+ 
 \maketitle
-
-%% ---------------------------------------------------------------------------
+ 
+% ---------------------------------------------------------------------------
 \section{Introduction}
-% TODO: Why quantum state tomography gets hard (2^n amplitudes), neural-network
-% states as the fix (RBM 2018 -> RNN 2019 -> transformers), and your 3 contributions.
-
-%% ---------------------------------------------------------------------------
+ 
+What is quantum state tomography? Unlike a classical bit, a qubit can be in a superposition of 0 and 1, and a group of qubits can be in a superposition of every possible bit string, each with its own amplitude: a size and a phase. Measuring the qubits destroys this, returning only one string of 0s and 1s. Quantum state tomography is the task of rebuilding the full hidden state from many such measurements. The difficulty is scale: describing $N$ qubits takes $2^N$ amplitudes (65,536 at 16 qubits), and standard methods need a number of measurements that grows just as fast.
+ 
+Neural networks offer a way around this. Instead of storing every amplitude, a network learns a compact model of the state from the measurement data. Torlai \textit{et al.}~\cite{torlai2018} did this with restricted Boltzmann machines (RBMs), and Carrasquilla \textit{et al.}~\cite{carrasquilla2019} with recurrent neural networks (RNNs), which build each bit string one qubit at a time. Transformers~\cite{vaswani2017}, the architecture behind modern language models, have since been applied to the same task~\cite{cha2022}. These studies differ in their states, data and training budgets, so it is hard to say which approach works best, and why.
+ 
+In this paper I compare them directly. I train Eidos, an autoregressive transformer, at three sizes alongside my reimplementations of the RBM and RNN methods, on identical data: five test states at 4 to 16 qubits, 1,000 to 100,000 measurements, three seeds each, 1,140 training runs in total. I find that (1) on simple states Eidos and the RNN tie and both beat the RBMs; (2) the RBMs lose because they leak probability onto impossible outcomes, which autoregressive models largely avoid; (3) learning hidden phases is limited by the measurements themselves, and larger Eidos models fail less often; and (4) these results hold when every model gets more training. All code, models and data are public~\cite{eidoscode,eidosdata}.
+ 
+% ---------------------------------------------------------------------------
 \section{Methods}
-
-\subsection{Target states}
-% TODO: The five states (Ising critical, GHZ, W, W with hidden phases, Heisenberg) and why each is included.
-
-\subsection{Measurements and data}
-% TODO: How measurement settings are chosen, how shots are sampled, the 90/10 train/validation split, and that every model sees identical data.
-
+ 
+\subsection{Test states}
+ 
+For this study I used five pure states, each at $N = 4, 8, 12$ and $16$ qubits. Since they are computed exactly, the answer is always known. The GHZ state is an equal mix of all-zeros and all-ones. The W state is an equal mix of every string with exactly one 1. W with hidden phases is the same state with one fixed random phase per qubit. The Ising state is the ground state of the transverse-field Ising chain at its critical point ($h = J = 1$). Finally, the Heisenberg state is the ground state of the antiferromagnetic Heisenberg chain ($J = 1$), found with a sparse eigensolver; its amplitudes carry $\pm$ signs (the Marshall sign rule~\cite{marshall1955}) and are zero on every string whose numbers of 0s and 1s differ.
+ 
+\subsection{Measurement data}
+ 
+Each measurement picks a basis for every qubit and records one bit per qubit. GHZ, W and Ising have no phases, so measuring their qubits in the $Z$ basis is sufficient, since all their information is held in that basis, as in Ref.~\cite{torlai2018}. For Heisenberg and W with hidden phases I added four settings, $XX$, $XY$, $YX$ and $YY$, on each pair of neighboring qubits ($Z$ elsewhere), giving $1 + 4(N-1)$ settings with measurements split evenly between them. I used $M = 1{,}000$, $3{,}000$, $10{,}000$, $30{,}000$ and $100{,}000$ shots and held back 10\% for validation. Each dataset is fixed by (state, $N$, $M$, seed), so every model trains on exactly the same shots. All data is published as Eidos-Dataset on Hugging Face~\cite{eidosdata}.
+ 
 \subsection{Models}
-% TODO: Eidos (autoregressive transformer, 1M/5M/25M), RNN, RBM-A1, RBM-A4 (our reimplementations), and how each outputs amplitude and phase.
-
-\subsection{Training and model selection}
-% TODO: Loss, optimizer and learning-rate schedule, step counts, weight averaging (EMA), mixed precision, picking the checkpoint by validation loss only.
-
+ 
+All models output, for any bit string, a probability and, where needed, a phase. Eidos is a decoder-only transformer~\cite{vaswani2017} that reads the qubits one at a time and predicts each qubit from the ones before it. I trained three sizes: Eidos-1M (4 layers, width 128, 4 heads, about 0.8M parameters), Eidos-5M (6 layers, width 256, 8 heads) and Eidos-25M (8 layers, width 512, 8 heads). The RNN baseline is my reimplementation of Ref.~\cite{carrasquilla2019} using a 2-layer GRU~\cite{cho2014} with a width of 256, following Ref.~\cite{hibatallah2020}, sized to match Eidos-1M (about 0.8M parameters) so that the comparison is architecture against architecture. The RBM baselines are my reimplementations of Ref.~\cite{torlai2018} with 1 (RBM-A1) or 4 (RBM-A4) hidden units per qubit, normalized exactly.
+ 
+\subsection{Training}
+ 
+Every model is trained to maximize the likelihood of the measured outcomes, using AdamW~\cite{loshchilov2019} with batch size 256. The learning rates are $10^{-3}$, $5 \times 10^{-4}$ and $3 \times 10^{-4}$ for Eidos-1M, -5M and -25M, $10^{-3}$ for the RNN and $3 \times 10^{-2}$ for the RBMs. Eidos and the RNN were trained for 3,000 steps; the RBMs, which are small and converge slowly, for 20,000. As a result, all models see the same shots, but not equally often: at 10,000 shots an RBM passes over the data about 570 times and Eidos about 85 times. Section~\ref{sec:fairness} shows that giving Eidos and the RNN 10,000 steps does not change the results. Every 250 steps each model is scored on the validation shots, and the checkpoint with the lowest validation loss is kept; the true state is never used to choose a model. Runs on Heisenberg and W with hidden phases, the fairness check and the model-size study also average the weights over training (an exponential moving average with decay 0.995) for all models alike; the first set of runs, on GHZ, W and Ising, did not. Eidos was trained in mixed precision (16-bit arithmetic, 32-bit weights) in MLX~\cite{mlx2023} on an Apple M2 Max Mac Studio.
+ 
 \subsection{Evaluation}
-% TODO: Fidelity against the exact state, seeds, and how learning speed is fitted.
-
-%% ---------------------------------------------------------------------------
+ 
+Each model is scored by its fidelity with the true state,
+\begin{equation}
+F = |\langle \psi_{\text{true}} | \psi_{\text{model}} \rangle|^2 ,
+\end{equation}
+where 1 means a perfect reconstruction. Leakage is the total probability a model assigns to bit strings that the true state never produces. Learning speed $s$ comes from fitting
+\begin{equation}
+1 - F \approx C\,M^{-s}
+\end{equation}
+across shot counts; $s = 1$ is the best possible rate for a pure state. Success rate is the share of runs with $F > 0.9$. Three seeds are used per setting and the median is reported. In total the study uses 1,140 training runs.
+ 
+% ---------------------------------------------------------------------------
 \section{Results}
-
-\subsection{Accuracy across states and sizes}
-% TODO: Main comparison (Table I, Figs. 1 and 2).
-
-\begin{table*}
-\caption{Median fidelity over seeds at 10{,}000 measurements. Bold marks the highest value in each row.}
-\label{tab:fidelity}
-\input{tables/fidelity_10k.tex}
-\end{table*}
-
-\begin{figure*}
-\includegraphics[width=\textwidth]{figures/fidelity_vs_measurements.png}
-\caption{Infidelity $1-F$ versus number of measurements at 12 qubits. Lines show the median over seeds; shaded bands span the minimum to maximum.}
-\label{fig:measurements}
+ 
+\subsection{Easy states (GHZ, W, Ising)}
+ 
+I first tested the three states without phases: GHZ, W and the critical Ising chain, at 4 to 16 qubits and from 1,000 to 100,000 shots (Fig.~\ref{fig:fidelity}).
+ 
+On GHZ and W, the two autoregressive models, Eidos-1M and the RNN, make about ten times fewer mistakes than either RBM. The RBMs level off at an infidelity of about $10^{-3}$ and stop improving as data is added; on GHZ, from 8 qubits up, their learning speed is only $s = 0.02$--$0.22$, against $0.23$--$0.92$ for the autoregressive models, of which the RNN is the faster (Fig.~\ref{fig:speed}). Section~\ref{sec:leakage} explains this shortcoming.
+ 
+On the Ising chain all four models are close, and the RNN is the most accurate. At 12 and 16 qubits Eidos learns fastest, with a learning speed of $s = 0.87$--$0.89$, against $0.66$--$0.79$ for the RBMs and $0.58$--$0.71$ for the RNN. Its lead grows with the number of qubits: at 4 qubits it is the slowest learner (Fig.~\ref{fig:speed}). Its weak spot is very little data: at 1,000 shots and 16 qubits Eidos reaches $F = 0.918$ against $0.984$ for the RNN.
+ 
+On states without phases, then, Eidos and the RNN are tied and both beat the RBMs. These states are too simple to produce a winner between the autoregressive models, so the rest of this section turns to harder ones.
+ 
+\begin{figure*}[t]
+\includegraphics[width=\textwidth]{figures/paper_fidelity.png}
+\caption{Infidelity $1 - F$ against the number of measurements $M$ at 12 qubits for the states without phases (median over seeds; lower is better).}
+\label{fig:fidelity}
 \end{figure*}
-
-\begin{figure*}
-\includegraphics[width=\textwidth]{figures/fidelity_vs_qubits.png}
-\caption{Infidelity $1-F$ versus number of qubits at 10{,}000 measurements. Lines show the median over seeds; shaded bands span the minimum to maximum.}
-\label{fig:qubits}
-\end{figure*}
-
-\subsection{Learning speed}
-% TODO: How fast error falls with more data (Fig. 3).
-
-\begin{figure*}
-\includegraphics[width=\textwidth]{figures/learning_speed.png}
-\caption{Learning speed at 12 qubits: the exponent $s$ in a fit of median infidelity $\propto M^{-s}$ over $M=10^3$--$10^5$ measurements. Values above 1 occur where the fit includes runs with very low fidelity at small $M$.}
+ 
+\begin{figure*}[t]
+\includegraphics[width=\textwidth]{figures/paper_speed.png}
+\caption{Learning speed $s$, from fits of $1 - F \approx C\,M^{-s}$ across shot counts, against the number of qubits. The dashed line marks $s = 1$, the best possible rate for a pure state. At 4 qubits some fits exceed 1 because such small states are learned almost perfectly from few measurements.}
 \label{fig:speed}
 \end{figure*}
-
-\subsection{Why the autoregressive models win: probability leakage}
-% TODO: The leakage analysis (Table II).
-
-\begin{table*}
-\caption{Probability placed on forbidden bit strings (``Leak''; strings with true amplitude below $10^{-8}$) and the share of the true probability on which the reconstructed phase is within $\pi/2$ of the true phase (``Phase''), at 12 qubits. ``Allowed'' is the number of strings with nonzero true amplitude, out of 4{,}096. Medians over all measurement counts and seeds.}
+ 
+\subsection{Heisenberg chain}
+ 
+The Heisenberg chain is harder in two ways. Its amplitudes carry $\pm$ signs, and it follows a strict rule: every string with unequal numbers of 0s and 1s has probability zero, so most possible strings never occur.
+ 
+Eidos-1M is the most accurate model at 8 to 16 qubits with up to 30,000 shots; with 100,000 shots the RNN catches up (0.993 against 0.990 at 12 qubits, 0.986 against 0.976 at 16 qubits). Its advantage over the RBMs is largest when data is scarce: at 12 qubits and 3,000 shots, Eidos reaches $F = 0.945$ against $0.683$ for RBM-A4; at 10,000 shots, $0.977$ against $0.902$. With 100,000 shots the gap closes ($0.990$ against $0.982$). Against the RNN the margin is small but consistent: at 16 qubits, $0.967$ against $0.958$ with the standard 3,000 training steps (medians over 10,000 and 30,000 shots), and at 12 qubits $0.982$ against $0.979$.
+ 
+The signs themselves are not what makes this state hard. Every model gets the sign right on at least 99.8\% of the probability. The difference lies in obeying the rule, which Sec.~\ref{sec:leakage} measures directly.
+ 
+\subsection{Why RBMs lose: leakage}
+\label{sec:leakage}
+ 
+To understand why the RBMs fall behind, I measure leakage: the probability a model places on strings the true state never produces (Table~\ref{tab:leakage}).
+ 
+\begin{table}[t]
+\caption{Leakage at 12 qubits: total probability placed on strings the true state never produces.}
 \label{tab:leakage}
-\input{tables/leakage.tex}
-\end{table*}
-
-\subsection{Hidden phases and the limits of the measurements}
-% TODO: W with hidden phases at 12-16 qubits: hit-or-miss runs, validation loss barely separating right from wrong phases.
-
-\subsection{Does a larger Eidos help?}
-% TODO: Eidos-1M vs 5M vs 25M at 12 qubits (figure pending: size2 sweep still training).
-
-\subsection{Training-length control}
-% TODO: 3,000 vs 10,000 steps (Table III).
-
-\begin{table}
-\caption{Fidelity of Eidos-1M and the RNN trained for 3{,}000 versus 10{,}000 steps on identical data (10{,}000 and 30{,}000 measurements, seeds 0--2). ``$F>0.9$'' is the share of runs above fidelity 0.9.}
-\label{tab:fairness}
-\resizebox{\columnwidth}{!}{\input{tables/fairness.tex}}
+\begin{ruledtabular}
+\begin{tabular}{lcccc}
+State & RBM-A1 & RBM-A4 & RNN & Eidos-1M \\
+\hline
+Heisenberg & 6.6\% & 2.6\% & 0.38\% & 0.17\% \\
+GHZ & 0.28\% & 0.12\% & 0.002\% & 0.006\% \\
+\end{tabular}
+\end{ruledtabular}
 \end{table}
-
-%% ---------------------------------------------------------------------------
-\section{Discussion and limitations}
-% TODO: Up to 16 qubits only (exact fidelity), reimplemented baselines, one measurement scheme, three seeds, what would change at larger sizes.
-
-\section{Conclusion}
-% TODO: The main finding in two or three sentences.
-
-\section*{Code and data availability}
-% TODO: GitHub repository, Hugging Face models, Zenodo archive (DOI).
-
+ 
+The RBMs leak ten to forty times more than the autoregressive models. This explains both earlier results. On GHZ, the leaked probability is lost from the true state, which caps the RBM's fidelity near $1 - 10^{-3}$ however much data it sees. On Heisenberg, where most strings are forbidden, the leak is much larger and costs the RBMs several percent of fidelity.
+ 
+The cause is structural. An RBM scores every string through the same shared hidden units, so it cannot set a forbidden string's probability exactly to zero. An autoregressive model builds each string one qubit at a time, and once a string has broken the rule it can assign the next qubit almost zero probability. Eidos and the RNN therefore learn strict rules far more easily. Eidos leaks the least on Heisenberg, and on GHZ both autoregressive models are already near zero.
+ 
+\subsection{Hidden phases}
+\label{sec:phases}
+ 
+The second phase-carrying state, W with hidden phases, tests whether a model can learn phases at all. Its probabilities are simple, as in the plain W state, but each qubit carries its own fixed twist that only the rotated measurements reveal.
+ 
+This is where Eidos and the RNN separate. The RNN is unreliable at 12 qubits, where its median ranges from 0.12 to 0.98 depending on the number of shots, and fails at 16 qubits, where its median never exceeds 0.23, while Eidos usually succeeds. In the median run, Eidos puts 100\% of its probability on strings with the correct phase, against 92\% for the RNN. RBM-A4 is the most reliable model here: at 12 qubits with 10,000 shots or more it never fails, with a median of $F = 0.989$--$0.998$. This can be attributed to the RBM's per-qubit parameters, which match the state's one-twist-per-qubit structure.
+ 
+Eidos-1M has a reliability problem. With 10,000 shots or more it fails in 2 of 9 runs at 12 qubits ($F = 0.415$ and $0.515$), although its median, $0.975$--$0.998$, matches RBM-A4. A failed run gets the probabilities right, 99.9\% of them, but settles on a wrong set of phases. The data cannot tell the two apart: in one pair of runs, models with $F = 0.02$ and $F = 0.73$ differ in validation loss by only 0.1\%. Because a model is chosen by validation loss, nothing in training warns that it has picked the wrong answer.
+ 
+This can be attributed to the limits of the measurement scheme, not of the models. Measuring only neighboring pairs gives little information about the phases, and beyond about 12 qubits several phase patterns fit the data almost equally well. Section~\ref{sec:size} shows the benefit of larger Eidos models on the same task.
+ 
+\subsection{Fairness check}
+\label{sec:fairness}
+ 
+During training the RBMs got 20,000 steps, while Eidos and the RNN got only 3,000. A fair objection is that the autoregressive models are undertrained. To test this, both were retrained for 10,000 steps on Heisenberg and W with hidden phases, at 12 and 16 qubits, with 10,000 and 30,000 shots and 3 seeds, for 48 runs (Table~\ref{tab:fairness}).
+ 
+\begin{table}[t]
+\caption{Fairness check at 16 qubits: median fidelity with the standard 3,000 training steps and with 10,000 steps (medians over 10,000 and 30,000 shots, 3 seeds).}
+\label{tab:fairness}
+\begin{ruledtabular}
+\begin{tabular}{llcc}
+State & Model & 3,000 steps & 10,000 steps \\
+\hline
+Heisenberg & Eidos-1M & 0.967 & 0.969 \\
+Heisenberg & RNN & 0.958 & 0.963 \\
+W, hidden phases & Eidos-1M & 0.960 & 0.978 \\
+W, hidden phases & RNN & 0.048 & 0.068 \\
+\end{tabular}
+\end{ruledtabular}
+\end{table}
+ 
+More training barely affects the outcome. On Heisenberg at 16 qubits, Eidos moves from $0.967$ to $0.969$ and the RNN from $0.958$ to $0.963$. On W with hidden phases at 16 qubits, Eidos moves from $0.960$ to $0.978$ and the RNN from $0.048$ to $0.068$, so the RNN still fails. Eidos succeeds in 67\% of runs either way. The phase failures do not come from insufficient training, and neither does the gap between the models.
+ 
+\subsection{Model size}
+\label{sec:size}
+ 
+Finally, I trained Eidos at three sizes, 1M, 5M and 25M parameters, on Heisenberg and W with hidden phases at 12 qubits, with all five shot counts and 3 seeds (Table~\ref{tab:size}).
+ 
+\begin{table}[t]
+\caption{Model size at 12 qubits: median fidelity over 3 seeds for each number of shots $M$. The last column counts failed runs ($F < 0.6$) with $M \geq 10{,}000$.}
+\label{tab:size}
+\begin{ruledtabular}
+\begin{tabular}{llcccccc}
+State & Model & 1k & 3k & 10k & 30k & 100k & Fails \\
+\hline
+Heisenberg & 1M & 0.666 & 0.945 & 0.977 & 0.985 & 0.990 & -- \\
+Heisenberg & 5M & 0.803 & 0.925 & 0.976 & 0.983 & 0.990 & -- \\
+Heisenberg & 25M & 0.718 & 0.912 & 0.980 & 0.985 & 0.991 & -- \\
+W, phases & 1M & 0.444 & 0.922 & 0.975 & 0.990 & 0.998 & 2/9 \\
+W, phases & 5M & 0.817 & 0.934 & 0.960 & 0.980 & 0.998 & 0/9 \\
+W, phases & 25M & 0.786 & 0.760 & 0.969 & 0.992 & 0.997 & 0/9 \\
+\end{tabular}
+\end{ruledtabular}
+\end{table}
+ 
+Size does not improve typical accuracy. On Heisenberg, all three sizes reach $F = 0.98$--$0.99$ with 10,000 shots or more. Earlier runs on GHZ, W and Ising at 12 qubits showed the same.
+ 
+Size does, however, make phase learning more reliable. With 10,000 shots or more on W with hidden phases, Eidos-1M failed 2 of 9 runs, while Eidos-5M and Eidos-25M failed none of 18 (lowest $F = 0.924$). With 100,000 shots, every 5M and 25M run reached $F \geq 0.996$. If the larger models had the same failure rate as Eidos-1M, the chance of no failures in 18 runs would be about 1\%, so the result is suggestive rather than conclusive. With very little data (1,000--3,000 shots) the larger models vary more from run to run, with $F$ from $0.25$ to $0.95$, as expected for large models fit to few examples.
+ 
+One caution is that the larger models were also trained with smaller learning rates, $5 \times 10^{-4}$ and $3 \times 10^{-4}$ against $10^{-3}$. It is therefore hard to tell whether the extra reliability comes from size or from the smaller step size. Training Eidos-1M with a smaller learning rate would settle this.
+ 
+% ---------------------------------------------------------------------------
+\section{Discussion}
+ 
+I compared a transformer, Eidos, with reimplementations of RBM and RNN approaches to neural quantum state tomography, training every model on identical data. On states without phases, Eidos and the RNN perform equally well and both outperform the RBMs. On the Heisenberg chain, Eidos is the most accurate model from 8 to 16 qubits with up to 30,000 measurements, while the RNN catches up with 100,000. The RBMs fall behind because they leak probability onto outcomes the true state never produces, a leak 10 to 40 times larger than that of the autoregressive models. On W with hidden phases, every model is limited by how little the measurements reveal about the phases: Eidos-1M sometimes settles on the wrong phases, the RNN mostly fails, and larger Eidos models fail less often. Giving Eidos and the RNN more than three times as many training steps changes none of these conclusions.
+ 
+The main lesson is that how a model builds a state matters more than how large it is. Models that generate a bit string one qubit at a time can give an impossible continuation almost zero probability, so they learn states with strict rules, such as conservation of the number of 1s, far more easily than RBMs. Among autoregressive models, the transformer and the RNN are close on simple states; Eidos's clearest advantages are faster learning on the Ising chain, the lowest leakage on Heisenberg and much better phase learning than the RNN. Size, on the other hand, does not improve typical accuracy, but it does appear to make phase learning more reliable.
+ 
+This study has several limitations. All data is simulated, and all states are pure; real quantum hardware produces noisy, mixed states. The largest system is 16 qubits, and each setting uses only 3 seeds, so some differences, particularly the effect of model size, are suggestive rather than conclusive. I use a single measurement scheme, which measures only neighboring pairs in rotated bases; a richer scheme may remove the phase failures altogether. The larger Eidos models were also trained with smaller learning rates, so size and learning rate are not yet separated. The first set of runs, on GHZ, W and Ising, did not use weight averaging, unlike the later ones. Finally, the baselines are my reimplementations from the published descriptions, not the original authors' code, and may differ from them in details.
+ 
+These limitations suggest clear next steps: training Eidos-1M with a smaller learning rate to separate size from step size; richer measurement schemes for phase-carrying states; noisy and mixed states; larger systems; and measurements from real quantum hardware, such as IBM's cloud devices. A longer-term direction is a single model that, given measurements from any state, rebuilds that state without retraining, much as a language model handles new text. All code, trained models and data from this study are public, so others can test these ideas directly.
+ 
+% ---------------------------------------------------------------------------
+\section*{Data and code availability}
+ 
+Code: \url{https://github.com/davidakh/Quantum-Tomography}.
+Trained models: \url{https://huggingface.co/DavidAkh} (Eidos-1M, Eidos-5M, Eidos-25M, RNN, RBM-A1, RBM-A4).
+Data: \url{https://huggingface.co/datasets/DavidAkh/Eidos-Dataset}.
+ 
 \begin{acknowledgments}
-% TODO: Thank anyone who helped, and acknowledge the use of AI assistance.
+I used Claude (Anthropic), an AI assistant, throughout this project: to help design the experiments, write and debug the training code, work through the physics, analyse the results and draft parts of the text, including the Methods and Results sections. I chose the research question, ran every experiment on my own computer, checked the results, and rewrote and approved all of the text. I take full responsibility for the content of this paper.
 \end{acknowledgments}
-
+ 
 \bibliography{references}
-
+ 
 \end{document}
+ 
